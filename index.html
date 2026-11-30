@@ -61,7 +61,9 @@ var IC = {
   asig: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M8 11h8M8 15h6"/>',
   sup: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/><path d="M8.5 11l2 2 3-3.5"/>',
   strip: '<path d="M4 7h16"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
-  mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'
+  mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  prob: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  res: '<path d="M5 20V11M12 20V5M19 20v-6"/>'
 };
 var K = '', K8 = '', YO = null, FR = {}, ACT = null, VISTO = {};
 
@@ -92,7 +94,7 @@ function pintarNav() {
   var tabs = (YO && YO.tabs) || [{ v: 'inicio', n: 'Inicio' }, { v: '', n: 'Mis limpiezas' }];
   tabs = tabs.filter(function (t) { return t.v !== 'mas'; });   // v18: Más ahora es el menú ☰ de arriba a la izquierda
   n.innerHTML = tabs.map(function (t) {
-    return '<button type="button" data-v="' + esc(t.v) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[t.v || 'mis'] || IC.mas) + '</svg>' + esc(t.n) + '</button>';
+    return '<button type="button" data-v="' + esc(t.v) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[t.i || t.v || 'mis'] || IC.mas) + '</svg>' + esc(t.n) + '</button>';
   }).join('');
   n.hidden = false;
   marcar(); pintarBadges();
@@ -106,7 +108,7 @@ function contarBadges(forzar) {
   call('inDatos', [K]).then(function (d) {
     if (!K || k8 !== K8 || !d) return;
     var m = d.mias || {}, t = d.strip || {}, a = d.admin || {};
-    BADGE = { '': (m.porHacer || 0) + (m.limpiando || 0), strip: (t.pendientes || 0) + (t.enProceso || 0), asig: a.sinCleanerHoy || 0 };
+    BADGE = { '': (m.porHacer || 0) + (m.limpiando || 0), strip: (t.pendientes || 0) + (t.enProceso || 0), asig: a.sinCleanerHoy || 0, prob: a.probAbiertos || 0 };
     pintarBadges();
   }).catch(function () {});
 }
@@ -273,13 +275,15 @@ function arrancar() {
   K8 = K.slice(0, 8);
   var yo = ls('herl_yo_' + K8);
   if (yo) { try { YO = JSON.parse(yo); } catch (e) {} }
-  var v0 = q.get('v') || 'inicio'; if (v0 === 'mas') v0 = 'inicio';
-  if (YO) { pintarNav(); cover(null); mostrar(v0, ''); precargar(); contarBadges(true); }
+  var vq = q.get('v'); if (vq === 'mas') vq = '';
+  // v25: sin ?v= abre la primera pestaña de la persona (hoy siempre es Inicio)
+  function primera() { var t = YO && YO.tabs && YO.tabs.filter(function (x) { return x.v !== 'mas'; })[0]; return vq || (t ? t.v : 'inicio'); }
+  if (YO) { pintarNav(); cover(null); mostrar(primera(), ''); precargar(); contarBadges(true); }
   call('mcYo', [K]).then(function (r) {
     var cambio = JSON.stringify(r.tabs) !== JSON.stringify(YO && YO.tabs);
     YO = r; ls('herl_yo_' + K8, JSON.stringify(r));
     if (cambio) pintarNav();
-    if (!ACT && ACT !== '') { cover(null); mostrar(v0, ''); }
+    if (!ACT && ACT !== '') { cover(null); mostrar(primera(), ''); }
     if (cambio) { clearTimeout(PRECARGA); PRECARGA = null; }
     precargar(); contarBadges();
   }).catch(function (e) {
