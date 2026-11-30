@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f5560">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="HERL">
+<meta name="referrer" content="no-referrer">
+<title>HERL</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#f3f5f7;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1b2526;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#frames{position:fixed;left:0;right:0;top:0;bottom:calc(66px + env(safe-area-inset-bottom))}
+#frames iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:#f3f5f7}
+#frames iframe.on{display:block}
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid #e1e7e8;display:flex;padding:4px 4px calc(4px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px rgba(16,24,40,.06)}
+#nav button{flex:1;min-height:58px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#5b6b6d;font:600 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;border-radius:12px;padding:0}
+#nav button.on{color:#0f5560;font-weight:800}#nav button.on svg{stroke-width:2.4}#nav svg{width:26px;height:26px}
+.cover{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;background:#f3f5f7;z-index:4}
+.cover img{width:96px;height:96px;border-radius:22px}
+.cover p{margin:0;font-size:16px;line-height:1.5;color:#4a5859;max-width:340px}
+.cover b{color:#1b2526}
+.spin{width:28px;height:28px;border:3px solid #cfe0e2;border-top-color:#0f5560;border-radius:50%;animation:g 0.9s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+.btn{min-height:48px;padding:0 20px;border:0;border-radius:14px;background:#0f5560;color:#fff;font:700 16px system-ui,sans-serif}
+#inst{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:6;background:#0f5560;color:#fff;border-radius:16px;padding:12px 14px;display:none;align-items:center;gap:10px;box-shadow:0 6px 18px rgba(15,85,96,.3);font-size:14px}
+#inst span{flex:1}#inst button{min-height:40px;border:0;border-radius:10px;padding:0 12px;font:700 14px system-ui,sans-serif}
+#inst .si{background:#fff;color:#0f5560}#inst .no{background:transparent;color:#fff}
+</style>
+</head>
+<body>
+<div id="frames"></div>
+<nav id="nav" aria-label="Menú principal" hidden></nav>
+<div id="cover" class="cover"><img src="icons/icon-192.png" alt=""><div class="spin"></div></div>
+<div id="inst" role="dialog" aria-label="Instalar la app"><span>Instala HERL en tu teléfono para abrirla como app.</span><button class="si" id="instSi">Instalar</button><button class="no" id="instNo">Ahora no</button></div>
+<script>
+/* HERL · app instalable (v1, 11/29/2026)
+ * Esta página es solo el "marco" de la app: la barra de abajo y una ventana por pestaña.
+ * Las pantallas y los datos vienen de Apps Script "HERL Cleanings Equipo" (mcYo, mcPagina y las funciones de siempre),
+ * con el link personal ?k=... de cada persona. Aquí NO hay datos, claves ni tarifas.
+ * Cambiar de pestaña no recarga: cada pantalla se queda abierta en su ventana. */
+var API = 'https://script.google.com/macros/s/AKfycbyYWkkjUw5pxuhMLoYr7MyLoENDX7mFPKjGMTFK-YX0uD-lrenFWtT_aVaz_5Rs_x4isA/exec';
+var APP = 'https://ediancoc.github.io/herl-app/';
+var IC = {
+  inicio: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  mis: '<path d="M14 4l6 6"/><path d="M12 6l6 6-7 7H5v-6z"/><path d="M5 19l3-3"/>',
+  asig: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M8 11h8M8 15h6"/>',
+  sup: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/><path d="M8.5 11l2 2 3-3.5"/>',
+  strip: '<path d="M4 7h16"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+  mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'
+};
+var K = '', K8 = '', YO = null, FR = {}, ACT = null, VISTO = {};
+
+function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function call(fn, args) {
+  var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 45000);
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: ctl ? ctl.signal : undefined })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { clearTimeout(t); if (j && j.ok) return j.data; throw new Error((j && j.error) || 'Error del servidor.'); },
+          function (e) { clearTimeout(t); throw (e && e.message && !/abort|fetch|network/i.test(e.message)) ? e : new Error('Sin conexión. Revisa la señal.'); });
+}
+function cover(html) { var c = document.getElementById('cover'); if (html == null) { c.style.display = 'none'; return; } c.innerHTML = '<img src="icons/icon-192.png" alt="">' + html; c.style.display = 'flex'; }
+function sinLink(msg) {
+  cover('<p><b>' + esc(msg || 'Falta tu link personal.') + '</b></p><p>Abre el link que te mandaron por correo (el que trae <b>?k=</b>). La primera vez se guarda en este teléfono y después la app abre sola.</p>');
+}
+
+/* ---------- barra de abajo */
+function pintarNav() {
+  var n = document.getElementById('nav');
+  var tabs = (YO && YO.tabs) || [{ v: 'inicio', n: 'Inicio' }, { v: '', n: 'Mis limpiezas' }, { v: 'mas', n: 'Más' }];
+  n.innerHTML = tabs.map(function (t) {
+    return '<button type="button" data-v="' + esc(t.v) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[t.v || 'mis'] || IC.mas) + '</svg>' + esc(t.n) + '</button>';
+  }).join('');
+  n.hidden = false;
+  marcar();
+}
+function marcar() {
+  var tabs = [].slice.call(document.querySelectorAll('#nav button')), ids = tabs.map(function (b) { return b.getAttribute('data-v'); });
+  var act = ids.indexOf(ACT) >= 0 ? ACT : 'mas';   // pantallas sin pestaña propia (Problemas, Supervisar del Admin…) marcan "Más"
+  tabs.forEach(function (b) { var on = b.getAttribute('data-v') === act; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+}
+document.getElementById('nav').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  var v = b.getAttribute('data-v');
+  if (v === ACT && FR[v]) { recargar(v); return; }   // tocar la pestaña en la que estás: actualiza
+  mostrar(v, '');
+});
+
+/* ---------- una ventana por pantalla */
+var PERMITIDAS = { '': 1, inicio: 1, asig: 1, sup: 1, strip: 1, prob: 1, mas: 1 };
+var IRS = { sin: 1, cal: 1, resumen: 1, nueva: 1, como: 1 };
+function mostrar(v, ir) {
+  if (!PERMITIDAS.hasOwnProperty(v)) v = '';
+  if (!IRS.hasOwnProperty(ir)) ir = '';
+  if (ir && FR[v]) { FR[v].remove(); delete FR[v]; }   // Asignar abierto directo en una sección: ventana nueva
+  ACT = v; marcar();
+  if (!FR[v]) crear(v, ir);
+  Object.keys(FR).forEach(function (k) { FR[k].classList.toggle('on', k === v); });
+  var w = FR[v] && FR[v].contentWindow, ahora = Date.now();
+  // al volver a una pestaña después de 1 minuto, que se actualice (solo en su lista, para no borrar lo que se escribe)
+  if (w && VISTO[v] && ahora - VISTO[v] > 60000) { try { if (typeof w.load === 'function' && (!w.S || !w.S.view || w.S.view === 'lista')) w.load(); } catch (e) {} }
+  VISTO[v] = ahora;
+}
+function recargar(v) { var w = FR[v] && FR[v].contentWindow; try { if (w && typeof w.load === 'function' && (!w.S || !w.S.view || w.S.view === 'lista')) w.load(); } catch (e) {} }
+function clavePg(v) { return 'herl_pg_' + (v || 'mis') + '_' + K8; }
+function crear(v, ir) {
+  var f = document.createElement('iframe');
+  f.title = 'HERL';
+  f.setAttribute('allow', 'camera');
+  document.getElementById('frames').appendChild(f);
+  FR[v] = f;
+  var guardada = ls(clavePg(v)), puesta = false;
+  if (guardada) { poner(f, guardada, v, ir); puesta = true; }
+  else f.srcdoc = '<div style="font:15px system-ui,sans-serif;color:#5b6b6d;padding:60px 20px;text-align:center">Cargando…</div>';
+  call('mcPagina', [K, v]).then(function (r) {
+    ls(clavePg(v), r.html);   // la próxima vez abre al instante con esta versión
+    if (!puesta && FR[v] === f) poner(f, r.html, v, ir);
+  }).catch(function (e) {
+    if (/link/i.test(e.message)) return salir(e.message);
+    if (!puesta && FR[v] === f) f.srcdoc = '<div style="font:15px system-ui,sans-serif;color:#8e2a20;padding:60px 20px;text-align:center">' + esc(e.message) + '<br><br><button onclick="parent.reintentar(\'' + esc(v) + '\')" style="min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#0f5560;color:#fff;font:700 15px system-ui">Reintentar</button></div>';
+  });
+}
+function reintentar(v) { if (FR[v]) { FR[v].remove(); delete FR[v]; } mostrar(v, ''); }
+function poner(f, html, v, ir) {
+  if (ir) html = html.replace('var IR="",', 'var IR=' + JSON.stringify(ir) + ',');
+  f.onload = function () { enganchar(f, v); };
+  f.srcdoc = html;
+}
+function enganchar(f, v) {
+  var d; try { d = f.contentDocument; } catch (e) { return; }
+  if (!d || d.__herl) return; d.__herl = 1;
+  // la barra de abajo la pone la app: la barra fija de Asignar baja hasta el borde
+  var st = d.createElement('style'); st.textContent = '.bar{bottom:0!important}body{padding-bottom:0}'; (d.head || d.documentElement).appendChild(st);
+  // los links internos (Más, Inicio, botones de Mis limpiezas) cambian de pestaña sin recargar
+  d.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (!a) return;
+    var h = a.getAttribute('href') || '';
+    if (h.indexOf(APP) !== 0) return;
+    e.preventDefault();
+    var u; try { u = new URL(h); } catch (x) { return; }
+    mostrar(u.searchParams.get('v') || '', u.searchParams.get('ir') || '');
+  }, true);
+}
+
+/* ---------- inicio */
+function salir(msg) { ls('herl_k', null); K = ''; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
+function arrancar() {
+  var q = new URLSearchParams(location.search), k = q.get('k') || '';
+  if (/^[a-f0-9]{40}$/.test(k)) { ls('herl_k', k); }
+  if (q.toString()) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }   // la clave no se queda en la barra ni en el historial
+  K = ls('herl_k') || '';
+  if (!/^[a-f0-9]{40}$/.test(K)) return sinLink();
+  K8 = K.slice(0, 8);
+  var yo = ls('herl_yo_' + K8);
+  if (yo) { try { YO = JSON.parse(yo); } catch (e) {} }
+  if (YO) { pintarNav(); cover(null); mostrar(q.get('v') || 'inicio', ''); }
+  call('mcYo', [K]).then(function (r) {
+    var cambio = JSON.stringify(r.tabs) !== JSON.stringify(YO && YO.tabs);
+    YO = r; ls('herl_yo_' + K8, JSON.stringify(r));
+    if (cambio) pintarNav();
+    if (!ACT && ACT !== '') { cover(null); mostrar('inicio', ''); }
+  }).catch(function (e) {
+    if (/link/i.test(e.message)) return salir(e.message);
+    if (!YO) cover('<p><b>' + esc(e.message) + '</b></p><button class="btn" onclick="location.reload()">Reintentar</button>');
+  });
+}
+arrancar();
+
+/* ---------- instalar como app */
+var pedido = null;
+window.addEventListener('beforeinstallprompt', function (e) {
+  e.preventDefault(); pedido = e;
+  if (K && !ls('herl_inst_no')) document.getElementById('inst').style.display = 'flex';
+});
+document.getElementById('instSi').onclick = function () { document.getElementById('inst').style.display = 'none'; if (pedido) { pedido.prompt(); pedido = null; } };
+document.getElementById('instNo').onclick = function () { document.getElementById('inst').style.display = 'none'; ls('herl_inst_no', '1'); };
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+</script>
+</body>
+</html>
