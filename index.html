@@ -64,11 +64,18 @@ function call(fn, args) {
   return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: ctl ? ctl.signal : undefined })
     .then(function (r) { return r.json(); })
     .then(function (j) { clearTimeout(t); if (j && j.ok) return j.data; throw new Error((j && j.error) || 'Error del servidor.'); },
-          function (e) { clearTimeout(t); throw (e && e.message && !/abort|fetch|network/i.test(e.message)) ? e : new Error('Sin conexión. Revisa la señal.'); });
+          function (e) { clearTimeout(t); throw (e && e.message && !/abort|fetch|network|load failed/i.test(e.message)) ? e : new Error('Sin conexión. Revisa la señal.'); });
 }
 function cover(html) { var c = document.getElementById('cover'); if (html == null) { c.style.display = 'none'; return; } c.innerHTML = '<img src="icons/icon-192.png" alt="">' + html; c.style.display = 'flex'; }
 function sinLink(msg) {
-  cover('<p><b>' + esc(msg || 'Falta tu link personal.') + '</b></p><p>Abre el link que te mandaron por correo (el que trae <b>?k=</b>). La primera vez se guarda en este teléfono y después la app abre sola.</p>');
+  cover('<p><b>' + esc(msg || 'Falta tu link personal.') + '</b></p><p>Abre el link que te mandaron por correo (el que trae <b>?k=</b>) o pégalo aquí. Se guarda en este teléfono y después la app abre sola.</p>' +
+    '<input id="pega" type="url" inputmode="url" autocomplete="off" placeholder="Pega tu link aquí" style="width:100%;max-width:340px;min-height:48px;border:1px solid #cfd8d9;border-radius:12px;padding:0 12px;font:16px system-ui,sans-serif">' +
+    '<button class="btn" onclick="pegarLink()">Entrar</button><p id="pegaErr" style="color:#8e2a20;font-size:14px"></p>');
+}
+function pegarLink() {   // iPhone: la app instalada no comparte lo guardado en Safari; aquí se pega el link una vez
+  var t = (document.getElementById('pega') || {}).value || '', m = String(t).match(/[?&]k=([a-f0-9]{40})/) || String(t).trim().match(/^([a-f0-9]{40})$/);
+  if (!m) { document.getElementById('pegaErr').textContent = 'Ese link no trae la clave completa (?k= y 40 letras y números).'; return; }
+  ls('herl_k', m[1]); cover('<div class="spin"></div>'); arrancar();
 }
 
 /* ---------- barra de abajo */
@@ -120,8 +127,15 @@ function crear(v, ir) {
   if (guardada) { poner(f, guardada, v, ir); puesta = true; }
   else f.srcdoc = '<div style="font:15px system-ui,sans-serif;color:#5b6b6d;padding:60px 20px;text-align:center">Cargando…</div>';
   call('mcPagina', [K, v]).then(function (r) {
+    var vieja = ls(clavePg(v));
     ls(clavePg(v), r.html);   // la próxima vez abre al instante con esta versión
-    if (!puesta && FR[v] === f) poner(f, r.html, v, ir);
+    if (FR[v] !== f) return;
+    if (!puesta) return poner(f, r.html, v, ir);
+    if (vieja !== r.html) {   // cambió la pantalla en el servidor: se cambia ya si la persona no está a mitad de algo
+      var w = f.contentWindow, libre = true;
+      try { libre = !w.S || ((!w.S.view || w.S.view === 'lista') && !w.S.busy && !(w.S.sel && Object.keys(w.S.sel).length)); } catch (e) {}
+      if (libre) poner(f, r.html, v, ir);
+    }
   }).catch(function (e) {
     if (/link/i.test(e.message)) return salir(e.message);
     if (!puesta && FR[v] === f) f.srcdoc = '<div style="font:15px system-ui,sans-serif;color:#8e2a20;padding:60px 20px;text-align:center">' + esc(e.message) + '<br><br><button onclick="parent.reintentar(\'' + esc(v) + '\')" style="min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#0f5560;color:#fff;font:700 15px system-ui">Reintentar</button></div>';
@@ -150,7 +164,9 @@ function enganchar(f, v) {
 }
 
 /* ---------- inicio */
-function salir(msg) { ls('herl_k', null); K = ''; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
+function salir(msg) {
+  try { var k8 = K8; Object.keys(localStorage).forEach(function (n) { if (n.indexOf('herl_') === 0 && k8 && n.slice(-8) === k8) localStorage.removeItem(n); }); } catch (e) {}
+  ls('herl_k', null); K = ''; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
 function arrancar() {
   var q = new URLSearchParams(location.search), k = q.get('k') || '';
   if (/^[a-f0-9]{40}$/.test(k)) { ls('herl_k', k); }
