@@ -167,6 +167,22 @@ function crear(v, ir, caja) {
     if (!puesta && FR[v] === f) f.srcdoc = '<div style="font:15px system-ui,sans-serif;color:#8e2a20;padding:60px 20px;text-align:center">' + esc(e.message) + '<br><br><button onclick="parent.reintentar(\'' + esc(v) + '\')" style="min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#0f5560;color:#fff;font:700 15px system-ui">Reintentar</button></div>';
   });
 }
+/* v19 velocidad: al abrir la app, las demás pestañas (y el menú) se cargan por detrás, una cada 0.8 s */
+var PRECARGA = null;
+function precargar() {
+  if (PRECARGA || !YO || !YO.tabs) return;
+  var k8 = K8, lista = YO.tabs.map(function (t) { return t.v; }).filter(function (v) { return v !== 'mas' && PERMITIDAS.hasOwnProperty(v); });
+  lista.push('mas');
+  PRECARGA = setTimeout(function paso() {
+    if (k8 !== K8 || !K) { PRECARGA = null; return; }   // salió o cambió la persona
+    while (lista.length && FR[lista[0]]) lista.shift();
+    if (!lista.length) return;
+    var v = lista.shift();
+    if (v === 'mas') crear('mas', '', document.getElementById('drp'));
+    else { crear(v, ''); VISTO[v] = Date.now(); }   // queda escondida; al tocarla después de 1 min se actualiza
+    PRECARGA = setTimeout(paso, 800);
+  }, 1500);
+}
 function reintentar(v) { if (FR[v]) { FR[v].remove(); delete FR[v]; } mostrar(v, ''); }
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarMenu(); });
 function poner(f, html, v, ir) {
@@ -194,7 +210,7 @@ function enganchar(f, v) {
 function salir(msg) {
   cerrarMenu();
   try { var k8 = K8; Object.keys(localStorage).forEach(function (n) { if (n.indexOf('herl_') === 0 && k8 && n.slice(-8) === k8) localStorage.removeItem(n); }); } catch (e) {}
-  ls('herl_k', null); K = ''; YO = null; ACT = null; VISTO = {}; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
+  ls('herl_k', null); K = ''; YO = null; ACT = null; VISTO = {}; clearTimeout(PRECARGA); PRECARGA = null; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
 function arrancar() {
   var q = new URLSearchParams(location.search), k = q.get('k') || '';
   if (/^[a-f0-9]{40}$/.test(k)) { ls('herl_k', k); }
@@ -205,12 +221,14 @@ function arrancar() {
   var yo = ls('herl_yo_' + K8);
   if (yo) { try { YO = JSON.parse(yo); } catch (e) {} }
   var v0 = q.get('v') || 'inicio'; if (v0 === 'mas') v0 = 'inicio';
-  if (YO) { pintarNav(); cover(null); mostrar(v0, ''); }
+  if (YO) { pintarNav(); cover(null); mostrar(v0, ''); precargar(); }
   call('mcYo', [K]).then(function (r) {
     var cambio = JSON.stringify(r.tabs) !== JSON.stringify(YO && YO.tabs);
     YO = r; ls('herl_yo_' + K8, JSON.stringify(r));
     if (cambio) pintarNav();
     if (!ACT && ACT !== '') { cover(null); mostrar(v0, ''); }
+    if (cambio) { clearTimeout(PRECARGA); PRECARGA = null; }
+    precargar();
   }).catch(function (e) {
     if (/link/i.test(e.message)) return salir(e.message);
     if (!YO) cover('<p><b>' + esc(e.message) + '</b></p><button class="btn" onclick="location.reload()">Reintentar</button>');
