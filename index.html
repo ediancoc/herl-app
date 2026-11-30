@@ -29,6 +29,12 @@ html,body{margin:0;height:100%;background:#f3f5f7;font-family:Inter,system-ui,-a
 .spin{width:28px;height:28px;border:3px solid #cfe0e2;border-top-color:#0f5560;border-radius:50%;animation:g 0.9s linear infinite}
 @keyframes g{to{transform:rotate(360deg)}}
 .btn{min-height:48px;padding:0 20px;border:0;border-radius:14px;background:#0f5560;color:#fff;font:700 16px system-ui,sans-serif}
+/* v18: menú de la izquierda (☰) */
+#dr{position:fixed;inset:0;z-index:20;visibility:hidden;transition:visibility 0s .22s}#dr.on{visibility:visible;transition:none}
+#dr .bg{position:absolute;inset:0;background:rgba(10,30,34,.38);opacity:0;transition:opacity .22s}#dr.on .bg{opacity:1}
+#dr .p{position:absolute;top:0;bottom:0;left:0;width:86%;max-width:380px;background:#f3f5f7;transform:translateX(-102%);transition:transform .22s ease;box-shadow:6px 0 24px rgba(16,24,40,.18)}#dr.on .p{transform:none}
+#dr .x{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border:0;border-radius:22px;background:rgba(255,255,255,.92);color:#1b2526;font:400 26px/44px system-ui,sans-serif;padding:0;opacity:0;transition:opacity .22s}#dr.on .x{opacity:1}
+#dr iframe{width:100%;height:100%;border:0;display:block;background:#f3f5f7}
 #inst{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:6;background:#0f5560;color:#fff;border-radius:16px;padding:12px 14px;display:none;align-items:center;gap:10px;box-shadow:0 6px 18px rgba(15,85,96,.3);font-size:14px}
 #inst span{flex:1}#inst button{min-height:40px;border:0;border-radius:10px;padding:0 12px;font:700 14px system-ui,sans-serif}
 #inst .si{background:#fff;color:#0f5560}#inst .no{background:transparent;color:#fff}
@@ -38,6 +44,7 @@ html,body{margin:0;height:100%;background:#f3f5f7;font-family:Inter,system-ui,-a
 <div id="frames"></div>
 <nav id="nav" aria-label="Menú principal" hidden></nav>
 <div id="cover" class="cover"><img src="icons/icon-192.png" alt=""><div class="spin"></div></div>
+<div id="dr" aria-hidden="true"><div class="bg" onclick="cerrarMenu()"></div><button class="x" type="button" aria-label="Cerrar menú" onclick="cerrarMenu()">×</button><div class="p" id="drp" role="dialog" aria-label="Menú"></div></div>
 <div id="inst" role="dialog" aria-label="Instalar la app"><span>Instala HERL en tu teléfono para abrirla como app.</span><button class="si" id="instSi">Instalar</button><button class="no" id="instNo">Ahora no</button></div>
 <script>
 /* HERL · app instalable (v1, 11/29/2026)
@@ -81,7 +88,8 @@ function pegarLink() {   // iPhone: la app instalada no comparte lo guardado en 
 /* ---------- barra de abajo */
 function pintarNav() {
   var n = document.getElementById('nav');
-  var tabs = (YO && YO.tabs) || [{ v: 'inicio', n: 'Inicio' }, { v: '', n: 'Mis limpiezas' }, { v: 'mas', n: 'Más' }];
+  var tabs = (YO && YO.tabs) || [{ v: 'inicio', n: 'Inicio' }, { v: '', n: 'Mis limpiezas' }];
+  tabs = tabs.filter(function (t) { return t.v !== 'mas'; });   // v18: Más ahora es el menú ☰ de arriba a la izquierda
   n.innerHTML = tabs.map(function (t) {
     return '<button type="button" data-v="' + esc(t.v) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[t.v || 'mis'] || IC.mas) + '</svg>' + esc(t.n) + '</button>';
   }).join('');
@@ -90,7 +98,7 @@ function pintarNav() {
 }
 function marcar() {
   var tabs = [].slice.call(document.querySelectorAll('#nav button')), ids = tabs.map(function (b) { return b.getAttribute('data-v'); });
-  var act = ids.indexOf(ACT) >= 0 ? ACT : 'mas';   // pantallas sin pestaña propia (Problemas, Supervisar del Admin…) marcan "Más"
+  var act = ACT;   // pantallas sin pestaña propia (Problemas, Supervisar del Admin…) no marcan ninguna
   tabs.forEach(function (b) { var on = b.getAttribute('data-v') === act; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 document.getElementById('nav').addEventListener('click', function (e) {
@@ -106,22 +114,38 @@ var IRS = { sin: 1, cal: 1, resumen: 1, nueva: 1, como: 1 };
 function mostrar(v, ir) {
   if (!PERMITIDAS.hasOwnProperty(v)) v = '';
   if (!IRS.hasOwnProperty(ir)) ir = '';
+  if (v === 'mas') return abrirMenu();
+  cerrarMenu();
   if (ir && FR[v]) { FR[v].remove(); delete FR[v]; }   // Asignar abierto directo en una sección: ventana nueva
   ACT = v; marcar();
   if (!FR[v]) crear(v, ir);
-  Object.keys(FR).forEach(function (k) { FR[k].classList.toggle('on', k === v); });
+  Object.keys(FR).forEach(function (k) { if (k !== 'mas') FR[k].classList.toggle('on', k === v); });
   var w = FR[v] && FR[v].contentWindow, ahora = Date.now();
   // al volver a una pestaña después de 1 minuto, que se actualice (solo en su lista, para no borrar lo que se escribe)
   if (w && VISTO[v] && ahora - VISTO[v] > 60000) { try { if (typeof w.load === 'function' && (!w.S || !w.S.view || w.S.view === 'lista')) w.load(); } catch (e) {} }
   VISTO[v] = ahora;
+  // "Asignaciones del día" desde el menú: Asignar vuelve a su lista del día
+  if (v === 'asig' && !ir && w) { try { var ae2 = w.document.activeElement; if (w.S && w.S.view && w.S.view !== 'lista' && !w.S.busy && !(ae2 && /INPUT|SELECT|TEXTAREA/.test(ae2.tagName)) && typeof w.go === 'function') { w.S.sel = {}; w.go('lista'); if (typeof w.load === 'function') w.load(); } } catch (e) {} }
 }
+function abrirMenu() {
+  if (!FR.mas) crear('mas', '', document.getElementById('drp'));
+  var d = document.getElementById('dr');
+  if (!d.classList.contains('on')) { try { history.pushState({ herlMenu: 1 }, ''); } catch (e) {} }   // el botón Atrás del teléfono cierra el menú
+  d.classList.add('on'); d.setAttribute('aria-hidden', 'false');
+}
+function cerrarMenu() {
+  var d = document.getElementById('dr'); if (!d.classList.contains('on')) return;
+  d.classList.remove('on'); d.setAttribute('aria-hidden', 'true');
+  try { if (history.state && history.state.herlMenu) history.back(); } catch (e) {}
+}
+window.addEventListener('popstate', function () { var d = document.getElementById('dr'); d.classList.remove('on'); d.setAttribute('aria-hidden', 'true'); });
 function recargar(v) { var w = FR[v] && FR[v].contentWindow; try { if (w && typeof w.load === 'function' && (!w.S || !w.S.view || w.S.view === 'lista')) w.load(); } catch (e) {} }
 function clavePg(v) { return 'herl_pg_' + (v || 'mis') + '_' + K8; }
-function crear(v, ir) {
+function crear(v, ir, caja) {
   var f = document.createElement('iframe');
   f.title = 'HERL';
   f.setAttribute('allow', 'camera');
-  document.getElementById('frames').appendChild(f);
+  (caja || document.getElementById('frames')).appendChild(f);
   FR[v] = f;
   var guardada = ls(clavePg(v)), puesta = false;
   if (guardada) { poner(f, guardada, v, ir); puesta = true; }
@@ -144,6 +168,7 @@ function crear(v, ir) {
   });
 }
 function reintentar(v) { if (FR[v]) { FR[v].remove(); delete FR[v]; } mostrar(v, ''); }
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarMenu(); });
 function poner(f, html, v, ir) {
   if (ir) html = html.replace('var IR="",', 'var IR=' + JSON.stringify(ir) + ',');
   f.onload = function () { enganchar(f, v); };
@@ -167,6 +192,7 @@ function enganchar(f, v) {
 
 /* ---------- inicio */
 function salir(msg) {
+  cerrarMenu();
   try { var k8 = K8; Object.keys(localStorage).forEach(function (n) { if (n.indexOf('herl_') === 0 && k8 && n.slice(-8) === k8) localStorage.removeItem(n); }); } catch (e) {}
   ls('herl_k', null); K = ''; YO = null; ACT = null; VISTO = {}; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
 function arrancar() {
@@ -178,12 +204,13 @@ function arrancar() {
   K8 = K.slice(0, 8);
   var yo = ls('herl_yo_' + K8);
   if (yo) { try { YO = JSON.parse(yo); } catch (e) {} }
-  if (YO) { pintarNav(); cover(null); mostrar(q.get('v') || 'inicio', ''); }
+  var v0 = q.get('v') || 'inicio'; if (v0 === 'mas') v0 = 'inicio';
+  if (YO) { pintarNav(); cover(null); mostrar(v0, ''); }
   call('mcYo', [K]).then(function (r) {
     var cambio = JSON.stringify(r.tabs) !== JSON.stringify(YO && YO.tabs);
     YO = r; ls('herl_yo_' + K8, JSON.stringify(r));
     if (cambio) pintarNav();
-    if (!ACT && ACT !== '') { cover(null); mostrar('inicio', ''); }
+    if (!ACT && ACT !== '') { cover(null); mostrar(v0, ''); }
   }).catch(function (e) {
     if (/link/i.test(e.message)) return salir(e.message);
     if (!YO) cover('<p><b>' + esc(e.message) + '</b></p><button class="btn" onclick="location.reload()">Reintentar</button>');
