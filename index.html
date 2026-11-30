@@ -194,7 +194,7 @@ function enganchar(f, v) {
   var d; try { d = f.contentDocument; } catch (e) { return; }
   if (!d || d.__herl) return; d.__herl = 1;
   // la barra de abajo la pone la app: la barra fija de Asignar baja hasta el borde
-  var st = d.createElement('style'); st.textContent = '.bar{bottom:0!important}body{padding-bottom:0}'; (d.head || d.documentElement).appendChild(st);
+  var st = d.createElement('style'); st.textContent = '.bar{bottom:0!important}body{padding-bottom:0}.hd{position:sticky!important;top:0;z-index:5;box-shadow:0 6px 18px rgba(16,24,40,.15)}'; (d.head || d.documentElement).appendChild(st);   // v20: .hd = la barra verde de arriba queda fija al bajar
   // los links internos (Más, Inicio, botones de Mis limpiezas) cambian de pestaña sin recargar
   d.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (!a) return;
