@@ -165,6 +165,31 @@ function cerrarMenu() {
   d.classList.remove('on'); d.setAttribute('aria-hidden', 'true');
   try { if (history.state && history.state.herlMenu) history.back(); } catch (e) {}
 }
+/* v22: el menú también se cierra deslizando hacia la izquierda (en el fondo, en el panel y dentro del menú).
+   Usa screenX porque el panel se mueve con el dedo y las coordenadas dentro del iframe se moverían con él. */
+function deslizarCerrar(blanco) {
+  var x0 = null, y0 = 0, dx = 0, mov = false, P = document.getElementById('drp'), B = document.querySelector('#dr .bg');
+  function limpia() { P.style.transition = ''; P.style.transform = ''; B.style.transition = ''; B.style.opacity = ''; }
+  blanco.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1 || !document.getElementById('dr').classList.contains('on')) { if (mov) limpia(); x0 = null; mov = false; return; }   // 2º dedo: el panel vuelve a su lugar
+    x0 = e.touches[0].screenX; y0 = e.touches[0].screenY; dx = 0; mov = false;
+  }, { passive: true });
+  blanco.addEventListener('touchmove', function (e) {
+    if (x0 == null) return;
+    var t = e.touches[0]; dx = t.screenX - x0;
+    if (!mov) { if (Math.abs(dx) < 10 && Math.abs(t.screenY - y0) < 10) return; if (Math.abs(t.screenY - y0) > Math.abs(dx)) { x0 = null; return; } mov = true; }   // vertical = es scroll del menú
+    P.style.transition = 'none'; P.style.transform = 'translateX(' + Math.min(0, dx) + 'px)';
+    B.style.transition = 'none'; B.style.opacity = String(Math.max(0, 1 + Math.min(0, dx) / (P.offsetWidth || 300)));   // el fondo se aclara con el dedo
+  }, { passive: true });
+  function fin() {
+    if (x0 == null) return; x0 = null;
+    limpia();
+    if (mov && dx < -60) cerrarMenu();
+  }
+  blanco.addEventListener('touchend', fin, { passive: true });
+  blanco.addEventListener('touchcancel', fin, { passive: true });
+}
+deslizarCerrar(document.getElementById('dr'));
 window.addEventListener('popstate', function () { var d = document.getElementById('dr'); d.classList.remove('on'); d.setAttribute('aria-hidden', 'true'); });
 function recargar(v) { var w = FR[v] && FR[v].contentWindow; try { if (w && typeof w.load === 'function' && (!w.S || !w.S.view || w.S.view === 'lista')) w.load(); } catch (e) {} }
 function clavePg(v) { return 'herl_pg_' + (v || 'mis') + '_' + K8; }
@@ -220,6 +245,7 @@ function poner(f, html, v, ir) {
 function enganchar(f, v) {
   var d; try { d = f.contentDocument; } catch (e) { return; }
   if (!d || d.__herl) return; d.__herl = 1;
+  if (v === 'mas') deslizarCerrar(d);   // v22: deslizar a la izquierda dentro del menú también lo cierra
   // la barra de abajo la pone la app: la barra fija de Asignar baja hasta el borde
   var st = d.createElement('style'); st.textContent = '.bar{bottom:0!important}body{padding-bottom:0}.hd{position:sticky!important;top:0;z-index:5;box-shadow:0 6px 18px rgba(16,24,40,.15)}'; (d.head || d.documentElement).appendChild(st);   // v20: .hd = la barra verde de arriba queda fija al bajar
   // los links internos (Más, Inicio, botones de Mis limpiezas) cambian de pestaña sin recargar
