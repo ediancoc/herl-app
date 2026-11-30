@@ -21,6 +21,7 @@ html,body{margin:0;height:100%;background:#f3f5f7;font-family:Inter,system-ui,-a
 #frames iframe.on{display:block}
 #nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid #e1e7e8;display:flex;padding:4px 4px calc(4px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px rgba(16,24,40,.06)}
 #nav button{flex:1;min-height:58px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#5b6b6d;font:600 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;border-radius:12px;padding:0}
+#nav button{position:relative}#nav .bd{position:absolute;top:5px;left:calc(50% + 7px);min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:9px;background:#c0392b;color:#fff;font:700 11px/18px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff}
 #nav button.on{color:#0f5560;font-weight:800}#nav button.on svg{stroke-width:2.4}#nav svg{width:26px;height:26px}
 .cover{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;background:#f3f5f7;z-index:4}
 .cover img{width:96px;height:96px;border-radius:22px}
@@ -94,8 +95,33 @@ function pintarNav() {
     return '<button type="button" data-v="' + esc(t.v) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[t.v || 'mis'] || IC.mas) + '</svg>' + esc(t.n) + '</button>';
   }).join('');
   n.hidden = false;
-  marcar();
+  marcar(); pintarBadges();
 }
+/* v21: numerito en la barra de abajo con lo pendiente de hoy (lee inDatos, que el servidor guarda 60 s) */
+var BADGE = {}, BADGE_T = 0;
+function contarBadges(forzar) {
+  if (!K || document.hidden) return;
+  if (!forzar && Date.now() - BADGE_T < 30000) return;
+  BADGE_T = Date.now(); var k8 = K8;
+  call('inDatos', [K]).then(function (d) {
+    if (!K || k8 !== K8 || !d) return;
+    var m = d.mias || {}, t = d.strip || {}, a = d.admin || {};
+    BADGE = { '': (m.porHacer || 0) + (m.limpiando || 0), strip: (t.pendientes || 0) + (t.enProceso || 0), asig: a.sinCleanerHoy || 0 };
+    pintarBadges();
+  }).catch(function () {});
+}
+function pintarBadges() {
+  [].forEach.call(document.querySelectorAll('#nav button'), function (b) {
+    var v = b.getAttribute('data-v'), n = BADGE[v] || 0, e = b.querySelector('.bd');
+    var nom = b.getAttribute('data-n') || b.textContent.replace(/\d+\+?$/, '').trim(); b.setAttribute('data-n', nom);
+    if (!n) { if (e) e.remove(); b.removeAttribute('aria-label'); return; }
+    b.setAttribute('aria-label', nom + ', ' + n + ' pendiente' + (n === 1 ? '' : 's'));
+    if (!e) { e = document.createElement('span'); e.className = 'bd'; e.setAttribute('aria-hidden', 'true'); b.appendChild(e); }
+    e.textContent = n > 99 ? '99+' : String(n);
+  });
+}
+setInterval(function () { contarBadges(true); }, 180000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) contarBadges(); });
 function marcar() {
   var tabs = [].slice.call(document.querySelectorAll('#nav button')), ids = tabs.map(function (b) { return b.getAttribute('data-v'); });
   var act = ACT;   // pantallas sin pestaña propia (Problemas, Supervisar del Admin…) no marcan ninguna
@@ -104,6 +130,7 @@ function marcar() {
 document.getElementById('nav').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return;
   var v = b.getAttribute('data-v');
+  contarBadges();
   if (v === ACT && FR[v]) { recargar(v); return; }   // tocar la pestaña en la que estás: actualiza
   mostrar(v, '');
 });
@@ -210,7 +237,7 @@ function enganchar(f, v) {
 function salir(msg) {
   cerrarMenu();
   try { var k8 = K8; Object.keys(localStorage).forEach(function (n) { if (n.indexOf('herl_') === 0 && k8 && n.slice(-8) === k8) localStorage.removeItem(n); }); } catch (e) {}
-  ls('herl_k', null); K = ''; YO = null; ACT = null; VISTO = {}; clearTimeout(PRECARGA); PRECARGA = null; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
+  ls('herl_k', null); K = ''; YO = null; ACT = null; VISTO = {}; BADGE = {}; BADGE_T = 0; clearTimeout(PRECARGA); PRECARGA = null; Object.keys(FR).forEach(function (k) { FR[k].remove(); }); FR = {}; document.getElementById('nav').hidden = true; sinLink(msg); }
 function arrancar() {
   var q = new URLSearchParams(location.search), k = q.get('k') || '';
   if (/^[a-f0-9]{40}$/.test(k)) { ls('herl_k', k); }
@@ -221,14 +248,14 @@ function arrancar() {
   var yo = ls('herl_yo_' + K8);
   if (yo) { try { YO = JSON.parse(yo); } catch (e) {} }
   var v0 = q.get('v') || 'inicio'; if (v0 === 'mas') v0 = 'inicio';
-  if (YO) { pintarNav(); cover(null); mostrar(v0, ''); precargar(); }
+  if (YO) { pintarNav(); cover(null); mostrar(v0, ''); precargar(); contarBadges(true); }
   call('mcYo', [K]).then(function (r) {
     var cambio = JSON.stringify(r.tabs) !== JSON.stringify(YO && YO.tabs);
     YO = r; ls('herl_yo_' + K8, JSON.stringify(r));
     if (cambio) pintarNav();
     if (!ACT && ACT !== '') { cover(null); mostrar(v0, ''); }
     if (cambio) { clearTimeout(PRECARGA); PRECARGA = null; }
-    precargar();
+    precargar(); contarBadges();
   }).catch(function (e) {
     if (/link/i.test(e.message)) return salir(e.message);
     if (!YO) cover('<p><b>' + esc(e.message) + '</b></p><button class="btn" onclick="location.reload()">Reintentar</button>');
