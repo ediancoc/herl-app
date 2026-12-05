@@ -139,7 +139,7 @@ document.getElementById('nav').addEventListener('click', function (e) {
 
 /* ---------- una ventana por pantalla */
 var PERMITIDAS = { '': 1, inicio: 1, asig: 1, sup: 1, strip: 1, prob: 1, mas: 1 };
-var IRS = { sin: 1, cal: 1, resumen: 1, nueva: 1, como: 1 };
+var IRS = { sin: 1, cal: 1, resumen: 1, nueva: 1, como: 1, nota: 1 };   // 12/05: nota = Nota del día (app v49). Cada sección nueva de Asignar se agrega aquí y en t.ir de Code.js
 function mostrar(v, ir) {
   if (!PERMITIDAS.hasOwnProperty(v)) v = '';
   if (!IRS.hasOwnProperty(ir)) ir = '';
