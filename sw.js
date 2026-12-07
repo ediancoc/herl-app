@@ -1,6 +1,6 @@
 // HERL app: guarda los archivos de la app en el teléfono para que abra al instante.
 // Solo archivos de esta app (mismo origen, GET). Nunca guarda datos de Google ni respuestas de Apps Script.
-const CACHE = 'herl-app-v12';
+const CACHE = 'herl-app-v13';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png?v=2', './icons/icon-512.png?v=2', './icons/maskable-512.png?v=2', './icons/apple-touch-icon.png?v=2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
